@@ -14,7 +14,7 @@ import { RegionOutlineView, RegionRevealTarget, revealRegion } from './outline';
 /// 当你的扩展被激活时会调用此方法
 export function activate(context: vscode.ExtensionContext) {
   // --- region 大纲视图 ---
-  // 视图本身在 package.json 中贡献给资源管理器；这里只创建 TreeView 并接管刷新逻辑
+  // 视图本身在 package.json 中作为独立面板（活动栏 "Region 大纲"）贡献；这里创建 TreeView 并接管刷新逻辑
   const outline = new RegionOutlineView();
   context.subscriptions.push(outline);
 

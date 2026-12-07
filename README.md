@@ -74,14 +74,17 @@ Optional setting: the color can be configured.
 
 ### Region Outline View
 
-Run `Smart Region: 显示 Region 大纲视图` (Show Region Outline) from the Command Palette to summon an outline-like panel in the Explorer sidebar:
+Run `Smart Region: 显示 Region 大纲视图` (Show Region Outline) from the Command Palette to open an outline-like panel (its own activity bar panel, named "Region 大纲"):
 
-- It lists both **explicit `#region` markers** (`#region`, `// #region`, `/* #region */`, `<!-- #region -->`, `-- region`, closed by `#endregion`) and the **smart regions** derived by this extension;
+- It lists both **explicit `#region` markers** (`#region`, `// #region`, `/* #region */`, `<!-- #region -->`, `-- region`) and the **smart regions** derived by this extension;
+- An explicit marker must be paired with `#endregion` to be listed (same as VSCode's built-in `#region` folding); JSDoc comment text such as `/** region xxx */` or ` * region xxx` is never mistaken for a region;
 - Both kinds are arranged into a **nested tree** by line range, and everything is **expanded by default**;
 - Clicking an item jumps to the first line of that region; moving the cursor automatically selects the region it belongs to;
 - The view title button refreshes the outline manually; it also follows the active editor, document changes and settings automatically.
 
-> The view lives at the bottom of the Explorer panel and is named "Region 大纲" (Region Outline).
+> The outline is read-only and never changes folding or highlighting, so it is **not filtered by language**:
+> any file can show its region structure. Folding and highlighting still respect `smartRegion.languages`
+> so that they never interfere with editing.
 
 ## Design Philosophy
 

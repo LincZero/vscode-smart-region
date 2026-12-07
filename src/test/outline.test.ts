@@ -6,7 +6,7 @@
 
 import * as assert from 'assert';
 import * as vscode from 'vscode';
-import { buildRegionTree, RegionNode } from '../outline';
+import { buildRegionTree, RegionNode, RegionOutlineProvider } from '../outline';
 
 async function buildTree(content: string): Promise<RegionNode[]> {
   const document = await vscode.workspace.openTextDocument({ language: 'typescript', content });
@@ -72,19 +72,46 @@ suite('Region outline tree', () => {
     ]);
   });
 
-  test('未闭合的 #region 补到文档末尾，多余的 #endregion 忽略', async () => {
+  test('无配对的 #region / #endregion 都被忽略（与内置折叠一致）', async () => {
     const roots = await buildTree([
       '// #region open',
       'code',
       '// #endregion',
       '// #endregion',
-      '// #region another',
+      '// #region without end',
       'more',
     ].join('\n'));
 
     assert.deepStrictEqual(shape(roots), [
       'explicit:open@0-2',
-      'explicit:another@4-5',
+    ]);
+  });
+
+  test('JSDoc 注释正文不会被误判为 region', async () => {
+    const roots = await buildTree([
+      '/**',
+      ' * region 大纲视图。',
+      ' */',
+      '/** region 的来源 */',
+      '// #region Real',
+      'x',
+      '// #endregion',
+    ].join('\n'));
+
+    assert.deepStrictEqual(shape(roots), [
+      'explicit:Real@4-6',
+    ]);
+  });
+
+  test('行注释允许省略 #（// region ...）', async () => {
+    const roots = await buildTree([
+      '// region Bare',
+      'x',
+      '// endregion',
+    ].join('\n'));
+
+    assert.deepStrictEqual(shape(roots), [
+      'explicit:Bare@0-2',
     ]);
   });
 
@@ -130,5 +157,20 @@ suite('Region outline tree', () => {
     assert.deepStrictEqual(shape(roots), [
       'explicit:#region@0-2',
     ]);
+  });
+
+  test('大纲不限制语言（视图提供者不做语言过滤）', async () => {
+    const document = await vscode.workspace.openTextDocument({
+      language: 'plaintext',
+      content: ['#region A', 'x', '#endregion'].join('\n'),
+    });
+
+    const provider = new RegionOutlineProvider();
+    try {
+      provider.refresh(document);
+      assert.deepStrictEqual(provider.getChildren().map(node => node.label), ['A']);
+    } finally {
+      provider.dispose();
+    }
   });
 });

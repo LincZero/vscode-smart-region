@@ -34,8 +34,3 @@ export function getConfiguredLanguages(): string[] {
     .get<string[]>('languages');
   return Array.isArray(langs) ? langs : [...DEFAULT_LANGUAGES];
 }
-
-/** 该语言是否启用了 Smart Region */
-export function isSupportedLanguage(languageId: string): boolean {
-  return getConfiguredLanguages().includes(languageId);
-}

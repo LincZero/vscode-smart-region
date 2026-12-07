@@ -74,14 +74,16 @@ function render() { ... }
 
 ### Region 大纲视图
 
-命令面板执行 `Smart Region: 显示 Region 大纲视图`，即可在资源管理器侧边栏打开一个类似 VSCode 大纲的面板：
+命令面板执行 `Smart Region: 显示 Region 大纲视图`，即可打开一个类似 VSCode 大纲的面板（独立的活动栏面板，名称就是 "Region 大纲"）：
 
-- 同时收录 **显式 `#region` 标记**（`#region`、`// #region`、`/* #region */`、`<!-- #region -->`、`-- region` 等注释风格，以 `#endregion` 结束）与本插件推导出的 **智能 region**；
+- 同时收录 **显式 `#region` 标记**（`#region`、`// #region`、`/* #region */`、`<!-- #region -->`、`-- region` 等注释风格）与本插件推导出的 **智能 region**；
+- 显式标记必须与 `#endregion` 配对才会被收录（与 VSCode 内置的 `#region` 折叠一致）；JSDoc 注释正文（如 `/** region xxx */`、` * region xxx`）不会被误判；
 - 两类 region 按行范围组成 **树结构并支持嵌套**，且 **默认全部展开**；
 - 点击条目跳转到对应 region 的起始行；光标移动时大纲会自动选中光标所在的 region；
 - 视图标题栏的刷新按钮可手动重建大纲；大纲也会跟随活动编辑器、文档内容和配置变化自动更新。
 
-> 该视图位于资源管理器（Explorer）面板底部，名称为 "Region 大纲"。
+> 大纲只是"只读展示"，不会改动编辑器里的折叠与高亮，因此 **不做语言过滤**：
+> 任何文件都能查看它的 region 结构。而对应的折叠 / 高亮仍需 `smartRegion.languages` 过滤，避免误伤用户操作。
 
 ## 设计哲学
 

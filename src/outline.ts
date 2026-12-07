@@ -10,14 +10,19 @@
  *  2. 智能 region：`# --- 标题` 这类分割线注释推导出的范围（由 region.ts 计算）。
  *
  * 节点之间按行范围的包含关系嵌套，默认为全部展开。
+ *
+ * 注意：大纲只是"只读的展示"，不会改变编辑器里的折叠 / 高亮，
+ * 因此这里不做语言过滤——任何语言的文件都能看它的 region 结构。
  */
 
 import * as vscode from 'vscode';
 import { computeRegions } from './region';
-import { isSupportedLanguage } from './config';
 
 /** 大纲视图 id，与 package.json 中 contributes.views 保持一致 */
 export const OUTLINE_VIEW_ID = 'smart-region.outline';
+
+/** 大纲所在的视图容器 id（活动栏面板 "Region 大纲"），与 contributes.viewsContainers 保持一致 */
+export const OUTLINE_CONTAINER_ID = 'smart-region';
 
 /** region 的来源 */
 export enum RegionSource {
@@ -44,45 +49,58 @@ interface RawRegion {
   endLine: number;
 }
 
-/** 各类语言的注释前缀：`//`、`#`、`/*`、`*`、`<!--`、`--`（Lua / SQL） */
-const COMMENT_PREFIX = String.raw`(?:\/\/+|#+|\/\*+|\*+|<!--|--)`;
-
-/** region 关键字后面不能紧跟这些字符，避免把 `region-specific` 之类误判为标记 */
-const REGION_KEYWORD_END = String.raw`(?![A-Za-z0-9_\-])`;
+/**
+ * 行首的注释前缀（捕获组：1 = 缩进，2 = 注释前缀，3 = 前缀之后的正文）。
+ *
+ * 只认"注释开头"：`//`、`#`、`--`（Lua / SQL）、`/*`、`<!--`。
+ * 这里刻意不列 `*`：`/** ... *\/` 的续行（如 ` * region 标题`）并不是 region 标记。
+ */
+const COMMENT_PREFIX_REGEX = /^(\s*)(\/\/+|#+|--|\/\*|<!--)(.*)$/;
 
 /**
- * 显式 region 起始标记，例如：
- *   `#region 数据层`、`// #region 数据层`、`/* #region 数据层 *\/`、`<!-- #region 数据层 -->`
- * 捕获组 1: 标题（可能为空）
+ * 注释前缀之后匹配 region 关键字（捕获组：1 = 显式 `#`，2 = `end`，3 = 标题）。
+ *
+ * `region` 后面不能紧跟字母 / 数字 / 下划线 / 连字符，
+ * 避免把 `// region-specific config` 这类注释当成标记。
  */
-const REGION_START_REGEX = new RegExp(
-  String.raw`^\s*${COMMENT_PREFIX}\s*#?\s*region${REGION_KEYWORD_END}(?:\s*:?\s*(.*?))?\s*(?:\*\/|-->)?\s*$`,
-  'i'
-);
-
-/**
- * 显式 region 结束标记，例如：`#endregion`、`// #endregion`、`// endregion 数据层`
- * 捕获组 1: 标题（仅用于兼容，实际未使用）
- */
-const REGION_END_REGEX = new RegExp(
-  String.raw`^\s*${COMMENT_PREFIX}\s*#?\s*(?:end\s*-?\s*)?region${REGION_KEYWORD_END}(?:\s*:?\s*(.*?))?\s*(?:\*\/|-->)?\s*$`,
-  'i'
-);
+const REGION_KEYWORD_REGEX =
+  /^\s*(#?)\s*(end\s*-?\s*)?region(?![A-Za-z0-9_\-])(?:\s*:?\s*(.*?))?\s*(?:\*\/|-->)?\s*$/i;
 
 /**
  * 解析一行文本是否为显式 region 标记。
- * 注意需先判断"开始"：`#region` 本身也能被结束正则匹配到，反之则不会。
+ *
+ * 判定规则：
+ *  - 必须出现在注释开头，`/** ... *\/` 的 `*` 续行不算；
+ *  - `// region`、`# region`、`-- region` 这类行注释允许省略 `#`
+ *    （与 VSCode 内置 `folding.markers` 的 `#?region` 写法一致）；
+ *  - JSDoc（`/** ... *\/`）里只认显式的 `#region`，避免注释正文被误判成区域。
  */
 function parseRegionMarker(text: string): { kind: 'start' | 'end'; label: string } | undefined {
-  const start = text.match(REGION_START_REGEX);
-  if (start) {
-    return { kind: 'start', label: (start[1] ?? '').trim() };
+  const prefixMatch = COMMENT_PREFIX_REGEX.exec(text);
+  if (!prefixMatch) { return undefined; }
+
+  const prefix = prefixMatch[2];
+  let body = prefixMatch[3];
+
+  // `/** ... */` 是 JSDoc 块注释：其中的普通文字不能被当成 region 标记
+  let isDocComment = false;
+  if (prefix === '/*') {
+    const stars = /^\*+/.exec(body);
+    if (stars) {
+      isDocComment = true;
+      body = body.slice(stars[0].length);
+    }
   }
-  const end = text.match(REGION_END_REGEX);
-  if (end) {
-    return { kind: 'end', label: (end[1] ?? '').trim() };
-  }
-  return undefined;
+
+  const marker = REGION_KEYWORD_REGEX.exec(body);
+  if (!marker) { return undefined; }
+  if (isDocComment && marker[1].length === 0) { return undefined; }
+
+  return {
+    // 结束标记带 `end` 前缀：`endregion` / `end region` / `end-region`
+    kind: marker[2] ? 'end' : 'start',
+    label: (marker[3] ?? '').trim(),
+  };
 }
 
 /** 没有标题时使用的默认名称 */
@@ -93,8 +111,9 @@ function getDefaultLabel(source: RegionSource): string {
 /**
  * 收集显式 `#region` / `#endregion` 标记对应的范围。
  *
- * 结束标记采用栈式配对，因此天然支持嵌套；未闭合的开始标记补到文档末尾，
- * 多余的结束标记直接忽略（与 VSCode 内置行为一致，不报错）。
+ * 结束标记采用栈式配对，因此天然支持嵌套；多余的结束标记直接忽略（不报错），
+ * 而没有配对结束标记的开始标记同样忽略——与 VSCode 内置 `#region` 折叠的行为一致
+ * （不存在"一个开始标记折叠到文件末尾"这种情况）。
  */
 function parseExplicitRegions(
   document: vscode.TextDocument,
@@ -121,16 +140,6 @@ function parseExplicitRegions(
       source: RegionSource.Explicit,
       startLine: open.startLine,
       endLine: line,
-    });
-  }
-
-  // 未闭合的开始标记：结束于文档末尾
-  for (let i = stack.length - 1; i >= 0; i--) {
-    regions.push({
-      label: stack[i].label,
-      source: RegionSource.Explicit,
-      startLine: stack[i].startLine,
-      endLine: document.lineCount - 1,
     });
   }
 
@@ -260,7 +269,8 @@ export class RegionOutlineProvider implements vscode.TreeDataProvider<RegionNode
     this.roots = [];
     this.parents.clear();
 
-    if (document && isSupportedLanguage(document.languageId)) {
+    // 大纲只做展示，不做语言过滤（折叠 / 高亮才需要避免误伤用户操作）
+    if (document) {
       this.roots = buildRegionTree(document);
       this.indexParents(this.roots, undefined);
     }
@@ -446,8 +456,8 @@ export class RegionOutlineView implements vscode.Disposable {
     try {
       await vscode.commands.executeCommand(`${OUTLINE_VIEW_ID}.focus`);
     } catch {
-      // 极旧版本等情况下没有该命令：至少把资源管理器打开
-      await vscode.commands.executeCommand('workbench.view.explorer');
+      // 极旧版本等情况下没有该命令：退回到"打开视图容器"命令
+      await vscode.commands.executeCommand(`workbench.view.extension.${OUTLINE_CONTAINER_ID}`);
     }
   }
 
@@ -492,11 +502,8 @@ export class RegionOutlineView implements vscode.Disposable {
     if (!vscode.workspace.getConfiguration('smartRegion').get<boolean>('enable', true)) {
       return 'Smart Region 已关闭，可在设置 smartRegion.enable 中开启';
     }
-    if (!isSupportedLanguage(document.languageId)) {
-      return `当前语言 (${document.languageId}) 未在设置 smartRegion.languages 中启用`;
-    }
     if (this.provider.isEmpty) {
-      return '没有找到 region：可以用 "#region" 标记或 "---" 分割线注释来定义区域';
+      return '没有找到 region：可以用 "#region" 标记（需要 "#endregion" 结束）或 "---" 分割线注释来定义区域';
     }
     return undefined;
   }
