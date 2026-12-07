@@ -31,8 +31,39 @@
         "command": "smart-region.toggleHighlight",
         "title": "Smart Region: 开启/关闭高亮",
         "category": "Smart Region"
+      },
+      {
+        "command": "smart-region.showOutline",
+        "title": "显示 Region 大纲视图",
+        "category": "Smart Region",
+        "icon": "$(list-tree)"
+      },
+      {
+        "command": "smart-region.refreshOutline",
+        "title": "刷新 Region 大纲视图",
+        "category": "Smart Region",
+        "icon": "$(refresh)"
       }
     ],
+    "views": {
+      "explorer": [
+        {
+          "id": "smart-region.outline",
+          "name": "Region 大纲",
+          "icon": "$(list-tree)",
+          "visibility": "collapsed"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "smart-region.refreshOutline",
+          "when": "view == smart-region.outline",
+          "group": "navigation"
+        }
+      ]
+    },
     "configuration": {
       "title": "Smart Region",
       "properties": {

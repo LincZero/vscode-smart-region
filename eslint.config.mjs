@@ -24,6 +24,6 @@ export default [{
     "no-throw-literal": "warn",
     semi: "warn",
 
-    'indent': ['error', 2],
+    'indent': ['error', 2, { SwitchCase: 1 }],
   },
 }];

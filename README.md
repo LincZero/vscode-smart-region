@@ -72,6 +72,17 @@ Optional setting: when `smartRegion.enableHighlight` is disabled, this feature i
 
 Optional setting: the color can be configured.
 
+### Region Outline View
+
+Run `Smart Region: 显示 Region 大纲视图` (Show Region Outline) from the Command Palette to summon an outline-like panel in the Explorer sidebar:
+
+- It lists both **explicit `#region` markers** (`#region`, `// #region`, `/* #region */`, `<!-- #region -->`, `-- region`, closed by `#endregion`) and the **smart regions** derived by this extension;
+- Both kinds are arranged into a **nested tree** by line range, and everything is **expanded by default**;
+- Clicking an item jumps to the first line of that region; moving the cursor automatically selects the region it belongs to;
+- The view title button refreshes the outline manually; it also follows the active editor, document changes and settings automatically.
+
+> The view lives at the bottom of the Explorer panel and is named "Region 大纲" (Region Outline).
+
 ## Design Philosophy
 
 `#region #endregion` is useful, but not useful enough; it is still somewhat cumbersome to write.  

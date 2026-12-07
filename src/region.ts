@@ -24,9 +24,12 @@ interface SeparatorLine {
   label?: string;
 }
 
-interface RegionRange {
+/** 一个 region 覆盖的行范围（大纲视图还会用到 label） */
+export interface RegionRange {
   startLine: number;
   endLine: number;
+  /** 分割线注释携带的标题；无 title 的分割线不会产生范围，因此智能 region 一般都有值 */
+  label?: string;
 }
 
 /**
@@ -68,6 +71,7 @@ export function computeRegions(
     ranges.push({
       startLine,
       endLine,
+      label: separators[i].label,
     });
   };
   return ranges;

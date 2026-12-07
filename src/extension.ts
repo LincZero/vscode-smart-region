@@ -8,29 +8,21 @@
 import * as vscode from 'vscode';
 import { SmartRegionFoldingProvider } from './region';
 import { RegionHighlighter } from './highlight';
-
-/**
- * 读取用户配置的启用语言列表。
- * 空数组或非法值回退到默认语言列表。
- */
-function getConfiguredLanguages(): string[] {
-  const langs = vscode.workspace
-    .getConfiguration('smartRegion')
-    .get<string[]>('languages');
-  return Array.isArray(langs) ? langs : [
-    'java', 'python', 'cpp', 'rust',
-    'javascript', 'typescript', 'php', 'go', 
-    'csharp', 'ruby', 'shellscript',
-    'css', 'scss',
-  ];
-}
+import { getConfiguredLanguages } from './config';
+import { RegionOutlineView, RegionRevealTarget, revealRegion } from './outline';
 
 /// 当你的扩展被激活时会调用此方法
 export function activate(context: vscode.ExtensionContext) {
-  // --- commands ---
+  // --- region 大纲视图 ---
+  // 视图本身在 package.json 中贡献给资源管理器；这里只创建 TreeView 并接管刷新逻辑
+  const outline = new RegionOutlineView();
+  context.subscriptions.push(outline);
+
+  // --- commands 手动命令 ---
   {
-    // 手动刷新当前视图 (并不会真刷新，只是避免 "activationEvents": ["onStartupFinished"] 失效)
+    // 手动刷新当前视图 (顺便避免 "activationEvents": ["onStartupFinished"] 失效)
     let disposable = vscode.commands.registerCommand('smart-region.refresh', async () => {
+      outline.refresh();
       vscode.window.showInformationMessage(`Smart Region：刷新成功`);
     });
     context.subscriptions.push(disposable);
@@ -51,6 +43,21 @@ export function activate(context: vscode.ExtensionContext) {
       await cfg.update('enableHighlight', next, vscode.ConfigurationTarget.Global);
       vscode.window.showInformationMessage(`Smart Region：高亮已${next ? '开启' : '关闭'}`);
     });
+    context.subscriptions.push(disposable);
+
+    // 显示 region 大纲视图 (类似 VSCode 大纲面板，收录 #region 与智能 region)
+    disposable = vscode.commands.registerCommand('smart-region.showOutline', () => outline.show());
+    context.subscriptions.push(disposable);
+
+    // 手动刷新 region 大纲视图 (视图标题栏的刷新按钮也指向这里)
+    disposable = vscode.commands.registerCommand('smart-region.refreshOutline', () => outline.refresh());
+    context.subscriptions.push(disposable);
+
+    // 点击大纲条目时跳转到对应 region (内部命令，不在命令面板展示)
+    disposable = vscode.commands.registerCommand(
+      'smart-region.revealRegion',
+      (target?: RegionRevealTarget) => revealRegion(target)
+    );
     context.subscriptions.push(disposable);
   }
 
