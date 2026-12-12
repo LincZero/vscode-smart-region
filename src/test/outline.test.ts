@@ -167,15 +167,33 @@ suite('Region outline tree', () => {
     ]);
   });
 
-  test('— 与 = 同样要求 3 个及以上，且不能混用', async () => {
+  test('— / ─ / = 同样要求 3 个及以上，且不能混用', async () => {
     const roots = await buildTree([
       '# —— 两个破折号',
+      '# ── 两个制表线',
       '# == 两个等号',
       '# --== 混用',
+      '# -=- 混用',
       'code',
     ].join('\n'));
 
     assert.deepStrictEqual(shape(roots), []);
+  });
+
+  test('制表线记号（─ U+2500）同样被识别', async () => {
+    const roots = await buildTree([
+      '// ─── 控制台横幅',
+      'code',
+      '// ────────',
+      'code',
+      '// ─── 标题式闭合 ───',
+      'code',
+    ].join('\n'));
+
+    assert.deepStrictEqual(shape(roots), [
+      'smart:控制台横幅@0-1',
+      'smart:标题式闭合@4-5',
+    ]);
   });
 
   test('不把 region-specific 之类误判为标记', async () => {
