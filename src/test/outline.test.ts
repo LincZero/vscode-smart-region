@@ -135,6 +135,49 @@ suite('Region outline tree', () => {
     ]);
   });
 
+  test('分割线记号也支持破折号一半（—）与等号（=）', async () => {
+    const roots = await buildTree([
+      '# ——— 破折号标题',
+      'code',
+      '# === 等号标题',
+      'code',
+      'x = y = z',
+    ].join('\n'));
+
+    assert.deepStrictEqual(shape(roots), [
+      'smart:破折号标题@0-1',
+      'smart:等号标题@2-4',
+    ]);
+  });
+
+  test('行尾的闭合记号用 — / = 时也能被去掉', async () => {
+    const roots = await buildTree([
+      '// ——— 破折号闭合 ———',
+      'code',
+      '// === 等号闭合 ===',
+      'code',
+      '// --- 短横闭合 ---',
+      'code',
+    ].join('\n'));
+
+    assert.deepStrictEqual(shape(roots), [
+      'smart:破折号闭合@0-1',
+      'smart:等号闭合@2-3',
+      'smart:短横闭合@4-5',
+    ]);
+  });
+
+  test('— 与 = 同样要求 3 个及以上，且不能混用', async () => {
+    const roots = await buildTree([
+      '# —— 两个破折号',
+      '# == 两个等号',
+      '# --== 混用',
+      'code',
+    ].join('\n'));
+
+    assert.deepStrictEqual(shape(roots), []);
+  });
+
   test('不把 region-specific 之类误判为标记', async () => {
     const roots = await buildTree([
       '// region-specific config',

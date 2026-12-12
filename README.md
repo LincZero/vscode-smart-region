@@ -51,7 +51,18 @@ A comment will be recognized as a separator if it matches one of the following f
 | C / JS / TS / Go / Rust | `// --- Title` |
 | C-style block comment | `/* --- Title` |
 
-The number of `-` characters must be **3 or more**.
+The separator mark must be **3 or more** characters long. Besides `-`, the mark can also be written as `—` (half of the dash `——`) or `=`, all three are equivalent:
+
+```python
+# ——— Utility functions
+def foo(): ...
+
+# === Business logic ===
+class Service:
+    ...
+```
+
+One separator uses only one character, though — mixed marks such as `--==` are not recognized.
 
 ### Indentation-sensitive End Rules
 

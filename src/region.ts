@@ -6,17 +6,32 @@
 import * as vscode from 'vscode';
 
 /**
+ * 分割线记号：连续 3 个及以上的 `-`、`—`（破折号 `——` 的一半）或 `=`。
+ *
+ * 三者可互换，但同一条分割线里只用一种字符：
+ *   # --- 标题
+ *   # ——— 标题
+ *   # === 标题
+ */
+const SEPARATOR_MARK = '-{3,}|—{3,}|={3,}';
+
+/**
  * 匹配三种分割线注释：
  *   # ---,  或 (#+) ---
  *   // ---, 或 /(/+) ---
  *   /* ---, 或 /(*+) ---
- * 
+ *
+ * 其中 `---` 也可以写成 `———` 或 `===`（见 SEPARATOR_MARK）。
+ *
  * 捕获组:
  * 1. 缩进
  * 2. 分隔线注释方式
  * 3. 分隔线注释正文 (可能包括前后空格和 `---` 后缀，匹配成功后再去除)
  */
-const SEPARATOR_REGEX = /^(\s*)(#+|\/\/+|\/\*+)\s*-{3,}(.*)$/;
+const SEPARATOR_REGEX = new RegExp(`^(\\s*)(#+|\\/\\/+|\\/\\*+)\\s*(?:${SEPARATOR_MARK})(.*)$`);
+
+/** 行尾用于闭合标题的分割线记号（`# --- 标题 ---` / `# === 标题 ===`），提取标题时去掉 */
+const TRAILING_SEPARATOR_REGEX = new RegExp(`\\s*(?:${SEPARATOR_MARK})\\s*$`);
 
 interface SeparatorLine {
   line: number;
@@ -56,7 +71,7 @@ export function computeRegions(
     separators.push({
       line: i,
       indent: enableIndentEnd ? match[1].length: 0,
-      label: match[3]?.replace(/\s*-{3,}\s*$/, '').trim() || undefined,
+      label: match[3]?.replace(TRAILING_SEPARATOR_REGEX, '').trim() || undefined,
     });
   }
   // console.log('DEBUG 遍历结果', separators);
